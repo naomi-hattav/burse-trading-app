@@ -2,35 +2,190 @@
   <div class="page-header">
     <div>
       <h1>Market / Shares</h1>
-      <p class="muted">Current share prices and available amounts.</p>
+      <p class="muted">Live share prices. Auto-refreshes every 5 seconds. Click a share to trade.</p>
     </div>
-    <button class="secondary-btn" (click)="load()">Refresh</button>
+    <div class="header-actions">
+      <span class="refresh-note" *ngIf="loadingShares">Refreshing...</span>
+      <button class="secondary-btn" (click)="manualRefresh()">Refresh</button>
+    </div>
   </div>
 
-  <p class="error" *ngIf="error">{{ error }}</p>
-  <p class="muted" *ngIf="loading">Loading shares...</p>
+  <div class="banner error" *ngIf="sharesError">{{ sharesError }}</div>
+  <div class="banner" *ngIf="notice" [class.success]="notice.type === 'success'" [class.error]="notice.type === 'error'">
+    {{ notice.text }}
+  </div>
 
-  <div class="card" *ngIf="!loading">
-    <table class="table" *ngIf="shares.length; else empty">
-      <thead>
-        <tr>
-          <th>ID</th>
-          <th>Name</th>
-          <th>Current Price</th>
-          <th>Total Amount</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let share of shares">
-          <td>{{ share.id }}</td>
-          <td class="name">{{ share.name }}</td>
-          <td>{{ share.currentPrice | number:'1.2-2' }}</td>
-          <td>{{ share.totalAmount | number }}</td>
-        </tr>
-      </tbody>
-    </table>
-    <ng-template #empty>
-      <p class="muted">No shares found.</p>
-    </ng-template>
+  <div class="card">
+    <div class="table-wrap">
+      <table class="table" *ngIf="shares.length; else emptyShares">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Current Price</th>
+            <th>Total Amount</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let share of shares; trackBy: trackByShareId"
+              class="clickable"
+              [class.selected]="isSelected(share)"
+              (click)="selectShare(share)">
+            <td>{{ share.id }}</td>
+            <td class="name">{{ share.name }}</td>
+            <td>{{ share.currentPrice | number:'1.2-2' }}</td>
+            <td>{{ share.totalAmount | number }}</td>
+            <td class="action-cell">
+              <button class="link-btn" (click)="selectShare(share); $event.stopPropagation()">
+                {{ isSelected(share) ? 'Close' : 'View / Trade' }}
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <ng-template #emptyShares>
+        <p class="muted pad" *ngIf="!loadingShares">No shares found.</p>
+        <p class="muted pad" *ngIf="loadingShares">Loading shares...</p>
+      </ng-template>
+    </div>
+  </div>
+
+  <div class="detail-panel" *ngIf="selectedShareId">
+    <div class="banner error" *ngIf="detailsError">{{ detailsError }}</div>
+    <p class="muted" *ngIf="loadingDetails && !selectedShare">Loading share details...</p>
+
+    <ng-container *ngIf="selectedShare as d">
+      <div class="detail-header">
+        <div>
+          <h2>{{ d.share.name }} <span class="muted">(ID: {{ d.share.id }})</span></h2>
+          <p class="muted">Current price: <strong>{{ d.share.currentPrice | number:'1.2-2' }}</strong> · Total amount: <strong>{{ d.share.totalAmount | number }}</strong></p>
+        </div>
+        <div class="trader-context" *ngIf="traderDetails">
+          <span class="ctx-pill">Cash: {{ traderDetails.cash | number:'1.2-2' }}</span>
+          <span class="ctx-pill">Available cash: {{ availableCash | number:'1.2-2' }}</span>
+          <span class="ctx-pill">Your holding: {{ holdingForSelected | number }}</span>
+          <span class="ctx-pill">Available to sell: {{ availableHoldingForSelected | number }}</span>
+        </div>
+      </div>
+
+      <div class="rule-note">
+        <strong>Rule:</strong> You cannot have an active buy and an active sell order on the same share at the same time.
+        <span *ngIf="hasActiveBuyOnSelected" class="warn-inline"> You currently have an active BUY on this share.</span>
+        <span *ngIf="hasActiveSellOnSelected" class="warn-inline"> You currently have an active SELL on this share.</span>
+      </div>
+
+      <div class="trade-forms">
+        <div class="form-card">
+          <h3>Place Buy Order</h3>
+          <p class="muted small">Buys use your available cash (cash minus reserved open buy orders).</p>
+          <label>Quantity
+            <input type="number" min="1" step="1" [(ngModel)]="buyQuantity" placeholder="e.g. 10" />
+          </label>
+          <label>Limit price
+            <input type="number" min="0.01" step="0.01" [(ngModel)]="buyPrice" placeholder="e.g. 230" />
+          </label>
+          <p class="validation" *ngIf="buyValidationMessage">{{ buyValidationMessage }}</p>
+          <button class="primary-btn buy" (click)="placeBuy()" [disabled]="!canSubmitBuy()">
+            {{ placingBuy ? 'Placing...' : 'Place Buy Order' }}
+          </button>
+        </div>
+
+        <div class="form-card">
+          <h3>Place Sell Order</h3>
+          <p class="muted small">Sells use your available holdings (holdings minus reserved open sell orders).</p>
+          <label>Quantity
+            <input type="number" min="1" step="1" [(ngModel)]="sellQuantity" placeholder="e.g. 5" />
+          </label>
+          <label>Limit price
+            <input type="number" min="0.01" step="0.01" [(ngModel)]="sellPrice" placeholder="e.g. 230" />
+          </label>
+          <p class="validation" *ngIf="sellValidationMessage">{{ sellValidationMessage }}</p>
+          <button class="primary-btn sell" (click)="placeSell()" [disabled]="!canSubmitSell()">
+            {{ placingSell ? 'Placing...' : 'Place Sell Order' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="detail-grid">
+        <div class="card subcard">
+          <div class="subcard-header">
+            <h3>Open Orders (this share)</h3>
+            <span class="muted small">{{ d.openOrders.length }} orders</span>
+          </div>
+          <div class="table-wrap">
+            <table class="table compact" *ngIf="d.openOrders.length; else noOpenOrders">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Side</th>
+                  <th>Trader</th>
+                  <th>Qty</th>
+                  <th>Remaining</th>
+                  <th>Price</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let o of d.openOrders; trackBy: trackByOrderId">
+                  <td>{{ o.id }}</td>
+                  <td><span class="pill" [class.buy]="o.side==='Buy'" [class.sell]="o.side==='Sell'">{{ o.side }}</span></td>
+                  <td>
+                    {{ o.traderId }}
+                    <span class="mine" *ngIf="o.traderId === traderId">(you)</span>
+                  </td>
+                  <td>{{ o.quantity }}</td>
+                  <td>{{ o.remainingQuantity }}</td>
+                  <td>{{ o.price | number:'1.2-2' }}</td>
+                  <td>{{ o.status }}</td>
+                  <td class="action-cell">
+                    <button class="danger-btn"
+                            *ngIf="canCancel(o)"
+                            (click)="cancelOrder(o)"
+                            [disabled]="cancellingOrderId === o.id">
+                      {{ cancellingOrderId === o.id ? 'Cancelling...' : 'Cancel' }}
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <ng-template #noOpenOrders><p class="muted pad">No open orders for this share.</p></ng-template>
+          </div>
+        </div>
+
+        <div class="card subcard">
+          <div class="subcard-header">
+            <h3>Last 10 Trades (this share)</h3>
+            <span class="muted small">{{ d.recentTrades.length }} trades</span>
+          </div>
+          <div class="table-wrap">
+            <table class="table compact" *ngIf="d.recentTrades.length; else noTrades">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Qty</th>
+                  <th>Price</th>
+                  <th>Total</th>
+                  <th>Buyer</th>
+                  <th>Seller</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let t of d.recentTrades; trackBy: trackByTradeId">
+                  <td>{{ t.executedAt | date:'short' }}</td>
+                  <td>{{ t.quantity }}</td>
+                  <td>{{ t.price | number:'1.2-2' }}</td>
+                  <td>{{ t.totalValue | number:'1.2-2' }}</td>
+                  <td>{{ t.buyerTraderId }}</td>
+                  <td>{{ t.sellerTraderId }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <ng-template #noTrades><p class="muted pad">No trades yet for this share.</p></ng-template>
+          </div>
+        </div>
+      </div>
+    </ng-container>
   </div>
 </div>

@@ -19,7 +19,12 @@ export class TradersComponent implements OnInit {
   constructor(private readonly api: ApiService) {}
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
     this.loading = true;
+    this.error = null;
     this.api.getTraders().subscribe({
       next: (traders) => { this.traders = traders; this.loading = false; },
       error: (err: ApiError) => { this.error = err?.message ?? 'Failed to load traders.'; this.loading = false; }

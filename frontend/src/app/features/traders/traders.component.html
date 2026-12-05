@@ -2,11 +2,12 @@
   <div class="page-header">
     <div>
       <h1>Traders</h1>
-      <p class="muted">All registered traders.</p>
+      <p class="muted">All registered traders in the exchange.</p>
     </div>
+    <button class="secondary-btn" (click)="load()">Refresh</button>
   </div>
 
-  <p class="error" *ngIf="error">{{ error }}</p>
+  <div class="banner error" *ngIf="error">{{ error }}</div>
   <p class="muted" *ngIf="loading">Loading traders...</p>
 
   <div class="card" *ngIf="!loading">
@@ -21,6 +22,6 @@
         </tr>
       </tbody>
     </table>
-    <ng-template #empty><p class="muted" style="padding:16px;">No traders found.</p></ng-template>
+    <ng-template #empty><p class="muted pad">No traders found.</p></ng-template>
   </div>
 </div>

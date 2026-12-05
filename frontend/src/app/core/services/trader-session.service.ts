@@ -4,6 +4,7 @@ import { TraderDetails, TraderSummary } from '../models';
 import { ApiService } from './api.service';
 
 const STORAGE_KEY = 'burse.traderId';
+const BASELINE_CASH_PREFIX = 'burse.initialCash.';
 
 @Injectable({ providedIn: 'root' })
 export class TraderSessionService {
@@ -35,6 +36,7 @@ export class TraderSessionService {
         localStorage.setItem(STORAGE_KEY, details.id);
         this.traderIdSubject.next(details.id);
         this.traderSubject.next({ id: details.id, name: details.name });
+        this.ensureInitialCashBaseline(details);
       })
     );
   }
@@ -49,6 +51,7 @@ export class TraderSessionService {
     return this.api.getTraderDetails(traderId).pipe(
       tap((details) => {
         this.traderSubject.next({ id: details.id, name: details.name });
+        this.ensureInitialCashBaseline(details);
       }),
       map(() => true),
       catchError(() => {
@@ -69,11 +72,41 @@ export class TraderSessionService {
     }
 
     this.api.getTraderDetails(traderId).subscribe({
-      next: (details) => this.traderSubject.next({ id: details.id, name: details.name }),
+      next: (details) => {
+        this.traderSubject.next({ id: details.id, name: details.name });
+        this.ensureInitialCashBaseline(details);
+      },
       error: () => {
         // Keep session; UI can retry.
       }
     });
+  }
+
+  getInitialCashBaseline(traderId: string): number | null {
+    const raw = localStorage.getItem(BASELINE_CASH_PREFIX + traderId);
+    if (raw == null || raw === '') return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  }
+
+  /**
+   * Stores initial cash baseline once per trader (clean local capture).
+   * Used for P&L display when backend does not expose initial cash.
+   */
+  ensureInitialCashBaseline(details: TraderDetails): void {
+    const existing = this.getInitialCashBaseline(details.id);
+    if (existing !== null) {
+      return;
+    }
+    // Only auto-capture when the account looks untouched (no holdings, no open orders).
+    // Otherwise leave unset so the UI can use a known seed fallback / explicit baseline.
+    if (details.holdings.length === 0 && details.openOrders.length === 0) {
+      localStorage.setItem(BASELINE_CASH_PREFIX + details.id, String(details.cash));
+    }
+  }
+
+  setInitialCashBaseline(traderId: string, value: number): void {
+    localStorage.setItem(BASELINE_CASH_PREFIX + traderId, String(value));
   }
 
   private clearSession(): void {
