@@ -1,0 +1,13 @@
+# .NET
+backend/**/bin/
+backend/**/obj/
+
+# Angular
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+
+# OS / IDE
+.DS_Store
+.vs/
+.vscode/
