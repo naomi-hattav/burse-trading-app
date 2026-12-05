@@ -1,53 +1,42 @@
 # Burse Trading Frontend
 
-Angular 16 (standalone components) frontend for the Burse trading backend.
+Angular 16 (standalone) client for the Burse trading backend.
 
-## 1. Structure
+## 1. Architecture & Folder Structure
 
-- **`src/app/core/`**: App infrastructure.
-  - `models/`: Typed DTOs matching backend contracts (`Share`, `ShareDetails`, `Order`, `Trade`, `TraderDetails`, etc.).
-  - `services/api.service.ts`: Typed HTTP wrapper for all backend endpoints.
-  - `services/trader-session.service.ts`: Trader login/session state.
-  - `interceptors/error.interceptor.ts`: Normalizes API errors into user-friendly messages.
-  - `guards/auth.guard.ts`: Route guards (`authGuard`, `guestGuard`).
-- **`src/app/features/`**: Main screens.
-  - `login/`: Trader ID login (validated via API).
-  - `shell/`: Top navigation (Market/Shares, Traders, Personal Area), current trader name/ID, logout (`התנתק`).
-  - `market/`: Live shares table (auto-refresh + manual refresh), share detail panel (share data, open buy/sell orders, last 10 trades), buy/sell order forms, cancel own open orders, UI validation, and a price/trade-history SVG chart (bonus).
-  - `traders/`: Traders list (name + ID).
-  - `personal/`: Trader cash, holdings with current market value, open orders, last 8 trades, total P&L, and a compact portfolio-value progression chart (bonus).
-- **`src/app/shared/`**: Reusable UI.
-  - `components/line-chart/`: Lightweight custom SVG line chart component (no external chart library).
-
-Routes: `/login`, `/market` (default), `/traders`, `/personal`.
+- **`src/app/core/`**: Shared infrastructure — typed DTO models, `ApiService` (backend HTTP calls), `TraderSessionService` (login/session state), API error interceptor, and auth/guest route guards.
+- **`src/app/features/`**: Screen components — `login` (trader login), `shell` (top nav/layout), `market` (shares + share detail/actions), `traders` (traders directory), `personal` (personal area).
+- **`src/app/shared/`**: Reusable UI — `components/line-chart` (lightweight custom SVG chart used for price/portfolio charts).
 
 ## 2. How to Run
 
-Prerequisites: Node.js/npm and the .NET backend running.
+From the `frontend/` directory:
 
 ```bash
-cd frontend
 npm install
 npm start
 ```
 
-- App URL: `http://localhost:4200/` (Angular dev server, default).
-- `npm start` runs `ng serve` (configured in `package.json`).
-- Production build: `npm run build`.
+- `npm start` runs `ng serve` (you can also run `npx ng serve`).
+- Open the app at: `http://localhost:4200/`.
+- Build check: `npm run build`.
 
-### Backend connection
+**Backend connection:** the frontend calls the .NET API at `http://localhost:5155/api` (configured in `src/environments/environment.ts`). Start the backend first from `backend/`:
 
-- API base URL is configured in `src/environments/environment.ts`:
-  - `http://localhost:5155/api`
-- The frontend expects the backend routes used by `ApiService` (market shares/details, traders, trader trades, place/cancel buy & sell orders).
-- Start the backend first (`dotnet run --project src/Burse.WebApi` from `backend/`); backend CORS allows `http://localhost:4200`.
+```powershell
+dotnet run --project src/Burse.WebApi
+```
 
-## 3. Assumptions & Interpretations
+## 3. Screens & How to Use the UI
 
-- **Trader session:** The user enters a Trader ID on `/login`; the app validates it via `GET /api/traders/{id}`. The logged-in trader ID is stored in `localStorage` (`burse.traderId`) and restored on refresh until logout (`התנתק`), which clears the session.
-- **Route protection:** Unauthenticated users are redirected to `/login`; authenticated users are redirected away from `/login` to the main app.
-- **Order actions/validation (UI):** Buy/sell forms send `limitPrice` and quantity to the backend. The UI pre-checks available cash (cash minus reserved open buy amounts), available holdings (holdings minus reserved open sell quantities), and blocks placing both an active buy and active sell on the same share. Backend remains the source of truth for validation/matching.
-- **P&L calculation:** `P&L = (current cash + current market value of holdings) - initial starting cash`. Initial cash is not exposed by a backend endpoint, so the app uses a clean local baseline when available (`localStorage`, captured for untouched accounts) and falls back to the known seed initial-cash values from `backend/data/BurseJson.json`; the source is shown in the Personal view.
-- **Share price chart:** Built from the selected share's recent executed trades (`recentTrades`) sorted chronologically, plotting execution price over time/sequence. It refreshes with the share detail (auto-refresh every 5s + manual refresh).
-- **Portfolio chart:** A compact local snapshot chart (portfolio value = cash + holdings market value) recorded per trader in `localStorage` during Personal view refreshes; it is a lightweight client-side progression view, not backend historical data.
-- **Real-time updates:** The UI uses periodic polling (5s) plus manual refresh buttons; it does not use SignalR/WebSockets.
+- **Login & Logout:** On entry, enter a Trader ID on `/login`. The app validates it via the backend (`GET /api/traders/{id}`), then saves the trader session in browser `localStorage` (`burse.traderId`) so it persists across reloads/visits until you click **Logout** (`התנתק`) in the top bar.
+- **Main Market & Share Details (`/market`):** View all current shares (auto-refreshes every 5s, plus manual Refresh). Click a share to inspect its live price, open buy/sell orders, last 10 trades, and price chart (based on recent executed trades). From the detail panel, place Buy/Sell orders (quantity + limit price) or cancel your own open orders. The UI validates available cash/holdings and enforces the rule that a trader cannot have active buy and sell orders on the same share at the same time (backend also enforces).
+- **Traders Directory (`/traders`):** Navigate from the top bar to view all registered traders (ID + name).
+- **Personal Area (`/personal`):** View your current cash, holdings (with current market value), open orders, last 8 trades, and total Profit/Loss since market open.
+
+## 4. Assumptions & Interpretations
+
+- **P&L formula:** `P&L = (current cash + current market value of holdings) - initial starting cash`. Initial cash is not exposed by a backend endpoint, so the UI uses a locally captured baseline when available and falls back to known seed initial-cash values from `backend/data/BurseJson.json` (source shown in UI).
+- **Price chart data:** Share chart points are the share’s recent executed trades sorted chronologically (execution price over time/sequence); it updates when share data refreshes.
+- **Portfolio chart:** Personal view includes a compact local portfolio-value snapshot chart (cash + holdings market value), stored per trader in `localStorage` during refreshes.
+- **Freshness model:** UI uses polling every 5 seconds plus manual Refresh buttons (no SignalR/WebSockets). API errors/successes are shown as inline banners.
