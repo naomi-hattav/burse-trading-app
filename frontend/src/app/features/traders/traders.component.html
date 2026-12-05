@@ -1,0 +1,26 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Traders</h1>
+      <p class="muted">All registered traders.</p>
+    </div>
+  </div>
+
+  <p class="error" *ngIf="error">{{ error }}</p>
+  <p class="muted" *ngIf="loading">Loading traders...</p>
+
+  <div class="card" *ngIf="!loading">
+    <table class="table" *ngIf="traders.length; else empty">
+      <thead>
+        <tr><th>ID</th><th>Name</th></tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let trader of traders">
+          <td>{{ trader.id }}</td>
+          <td class="name">{{ trader.name }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <ng-template #empty><p class="muted" style="padding:16px;">No traders found.</p></ng-template>
+  </div>
+</div>

@@ -1,0 +1,28 @@
+<div class="login-page">
+  <div class="login-card">
+    <div class="brand-mark">B</div>
+    <h1>Welcome to Burse</h1>
+    <p class="subtitle">Enter your Trader ID to continue.</p>
+
+    <form (ngSubmit)="submit()" class="login-form">
+      <label for="traderId">Trader ID</label>
+      <input
+        id="traderId"
+        name="traderId"
+        type="text"
+        [(ngModel)]="traderId"
+        placeholder="e.g. 1"
+        autocomplete="off"
+        [disabled]="loading"
+      />
+
+      <p class="error" *ngIf="error">{{ error }}</p>
+
+      <button type="submit" [disabled]="loading">
+        {{ loading ? 'Checking...' : 'Enter' }}
+      </button>
+    </form>
+
+    <p class="hint">Your session will be saved on this device until you log out.</p>
+  </div>
+</div>

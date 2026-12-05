@@ -1,0 +1,36 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Market / Shares</h1>
+      <p class="muted">Current share prices and available amounts.</p>
+    </div>
+    <button class="secondary-btn" (click)="load()">Refresh</button>
+  </div>
+
+  <p class="error" *ngIf="error">{{ error }}</p>
+  <p class="muted" *ngIf="loading">Loading shares...</p>
+
+  <div class="card" *ngIf="!loading">
+    <table class="table" *ngIf="shares.length; else empty">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Current Price</th>
+          <th>Total Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let share of shares">
+          <td>{{ share.id }}</td>
+          <td class="name">{{ share.name }}</td>
+          <td>{{ share.currentPrice | number:'1.2-2' }}</td>
+          <td>{{ share.totalAmount | number }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <ng-template #empty>
+      <p class="muted">No shares found.</p>
+    </ng-template>
+  </div>
+</div>

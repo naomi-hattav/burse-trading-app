@@ -1,0 +1,82 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Personal Area</h1>
+      <p class="muted" *ngIf="details">{{ details.name }} (ID: {{ details.id }})</p>
+    </div>
+    <button class="secondary-btn" (click)="load()">Refresh</button>
+  </div>
+
+  <p class="error" *ngIf="error">{{ error }}</p>
+  <p class="muted" *ngIf="loading">Loading...</p>
+
+  <ng-container *ngIf="!loading && details">
+    <div class="stats">
+      <div class="stat-card">
+        <span class="label">Cash</span>
+        <span class="value">{{ details.cash | number:'1.2-2' }}</span>
+      </div>
+      <div class="stat-card">
+        <span class="label">Holdings</span>
+        <span class="value">{{ details.holdings.length }}</span>
+      </div>
+      <div class="stat-card">
+        <span class="label">Open Orders</span>
+        <span class="value">{{ details.openOrders.length }}</span>
+      </div>
+    </div>
+
+    <div class="section card">
+      <h2>Holdings</h2>
+      <table class="table" *ngIf="details.holdings.length; else noHoldings">
+        <thead><tr><th>Share</th><th>Quantity</th><th>Current Price</th><th>Market Value</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let h of details.holdings">
+            <td>{{ h.shareName }} ({{ h.shareId }})</td>
+            <td>{{ h.quantity | number }}</td>
+            <td>{{ h.currentPrice | number:'1.2-2' }}</td>
+            <td>{{ h.marketValue | number:'1.2-2' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <ng-template #noHoldings><p class="muted pad">No holdings.</p></ng-template>
+    </div>
+
+    <div class="section card">
+      <h2>Open Orders</h2>
+      <table class="table" *ngIf="details.openOrders.length; else noOrders">
+        <thead><tr><th>ID</th><th>Side</th><th>Share</th><th>Qty</th><th>Remaining</th><th>Price</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let o of details.openOrders">
+            <td>{{ o.id }}</td>
+            <td><span class="pill" [class.buy]="o.side==='Buy'" [class.sell]="o.side==='Sell'">{{ o.side }}</span></td>
+            <td>{{ o.shareId }}</td>
+            <td>{{ o.quantity }}</td>
+            <td>{{ o.remainingQuantity }}</td>
+            <td>{{ o.price | number:'1.2-2' }}</td>
+            <td>{{ o.status }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <ng-template #noOrders><p class="muted pad">No open orders.</p></ng-template>
+    </div>
+
+    <div class="section card">
+      <h2>Last 8 Trades</h2>
+      <table class="table" *ngIf="trades.length; else noTrades">
+        <thead><tr><th>Time</th><th>Share</th><th>Side</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let t of trades">
+            <td>{{ t.executedAt | date:'short' }}</td>
+            <td>{{ t.shareId }}</td>
+            <td>{{ t.buyerTraderId === details.id ? 'Buy' : 'Sell' }}</td>
+            <td>{{ t.quantity }}</td>
+            <td>{{ t.price | number:'1.2-2' }}</td>
+            <td>{{ t.totalValue | number:'1.2-2' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <ng-template #noTrades><p class="muted pad">No trades yet.</p></ng-template>
+    </div>
+  </ng-container>
+</div>

@@ -1,0 +1,35 @@
+<div class="app-shell">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">B</span>
+        <span class="brand-name">Burse</span>
+      </div>
+
+      <nav class="nav-links">
+        <a routerLink="/market" routerLinkActive="active">Market / Shares</a>
+        <a routerLink="/traders" routerLinkActive="active">Traders</a>
+        <a routerLink="/personal" routerLinkActive="active">Personal Area</a>
+      </nav>
+
+      <div class="user-area">
+        <div class="user-info" *ngIf="(trader$ | async) as trader; else idOnly">
+          <span class="user-name">{{ trader.name }}</span>
+          <span class="user-id">ID: {{ trader.id }}</span>
+        </div>
+        <ng-template #idOnly>
+          <div class="user-info" *ngIf="(traderId$ | async) as traderId">
+            <span class="user-name">Trader</span>
+            <span class="user-id">ID: {{ traderId }}</span>
+          </div>
+        </ng-template>
+
+        <button class="logout-btn" (click)="logout()">התנתק</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="content">
+    <router-outlet></router-outlet>
+  </main>
+</div>
