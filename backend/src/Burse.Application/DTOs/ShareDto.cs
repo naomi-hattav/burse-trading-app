@@ -1,6 +1,6 @@
 namespace Burse.Application.DTOs;
 
-public sealed record ShareDto(
+public record ShareDto(
     string Id,
     string Name,
     decimal CurrentPrice,

@@ -1,6 +1,6 @@
 namespace Burse.Infrastructure.BackgroundServices;
 
-public sealed class PriceUpdateOptions
+public class PriceUpdateOptions
 {
     public const string SectionName = "PriceUpdates";
 

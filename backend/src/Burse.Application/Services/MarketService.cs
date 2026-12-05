@@ -4,7 +4,7 @@ using Burse.Domain.Entities;
 
 namespace Burse.Application.Services;
 
-public sealed class MarketService : IMarketService
+public class MarketService : IMarketService
 {
     private readonly IExchangeStore _store;
 
@@ -20,22 +20,35 @@ public sealed class MarketService : IMarketService
             .ToList();
     }
 
-    public ShareDto? GetShare(string shareId)
+    public ShareDetailsDto? GetShareDetails(string shareId)
     {
         var share = _store.GetShare(shareId);
-        return share is null ? null : MapShare(share);
+        if (share is null)
+        {
+            return null;
+        }
+
+        var openOrders = _store.GetOrders(shareId: shareId, openOnly: true)
+            .Select(MapOrder)
+            .ToList();
+
+        var recentTrades = _store.GetTrades(shareId: shareId, limit: 10)
+            .Select(MapTrade)
+            .ToList();
+
+        return new ShareDetailsDto(MapShare(share), openOrders, recentTrades);
     }
 
     public IReadOnlyList<OrderDto> GetOrderBook(string? shareId = null)
     {
-        return _store.GetOrders(shareId)
+        return _store.GetOrders(shareId: shareId, openOnly: true)
             .Select(MapOrder)
             .ToList();
     }
 
     public IReadOnlyList<TradeDto> GetTrades(string? shareId = null)
     {
-        return _store.GetTrades(shareId)
+        return _store.GetTrades(shareId: shareId)
             .Select(MapTrade)
             .ToList();
     }

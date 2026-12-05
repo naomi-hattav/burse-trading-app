@@ -1,9 +1,10 @@
 using Burse.Application.DTOs;
 using Burse.Application.Interfaces;
+using Burse.Domain.Enums;
 
 namespace Burse.Application.Services;
 
-public sealed class TradingService : ITradingService
+public class TradingService : ITradingService
 {
     private readonly IExchangeStore _store;
 
@@ -12,7 +13,31 @@ public sealed class TradingService : ITradingService
         _store = store;
     }
 
-    public OrderDto PlaceOrder(PlaceOrderRequest request)
+    public OrderDto PlaceBuyOrder(PlaceShareOrderRequest request)
+    {
+        return PlaceOrder(request, OrderSide.Buy);
+    }
+
+    public OrderDto PlaceSellOrder(PlaceShareOrderRequest request)
+    {
+        return PlaceOrder(request, OrderSide.Sell);
+    }
+
+    public OrderDto CancelBuyOrder(string orderId, string traderId)
+    {
+        ValidateIds(orderId, traderId);
+        var order = _store.CancelOrder(orderId, traderId, OrderSide.Buy);
+        return MarketService.MapOrder(order);
+    }
+
+    public OrderDto CancelSellOrder(string orderId, string traderId)
+    {
+        ValidateIds(orderId, traderId);
+        var order = _store.CancelOrder(orderId, traderId, OrderSide.Sell);
+        return MarketService.MapOrder(order);
+    }
+
+    private OrderDto PlaceOrder(PlaceShareOrderRequest request, OrderSide side)
     {
         if (string.IsNullOrWhiteSpace(request.TraderId))
         {
@@ -36,12 +61,25 @@ public sealed class TradingService : ITradingService
             ?? throw new KeyNotFoundException($"Trader '{request.TraderId}' was not found.");
 
         var limitPrice = request.LimitPrice ?? share.CurrentPrice;
-        if (limitPrice < 0)
+        if (limitPrice <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(request), "Limit price cannot be negative.");
+            throw new ArgumentOutOfRangeException(nameof(request), "Limit price must be greater than zero.");
         }
 
-        var order = _store.PlaceOrder(request.TraderId, request.ShareId, request.Side, request.Quantity, limitPrice);
+        var order = _store.PlaceOrder(request.TraderId, request.ShareId, side, request.Quantity, limitPrice);
         return MarketService.MapOrder(order);
+    }
+
+    private static void ValidateIds(string orderId, string traderId)
+    {
+        if (string.IsNullOrWhiteSpace(orderId))
+        {
+            throw new ArgumentException("Order id is required.", nameof(orderId));
+        }
+
+        if (string.IsNullOrWhiteSpace(traderId))
+        {
+            throw new ArgumentException("Trader id is required.", nameof(traderId));
+        }
     }
 }

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Burse.Infrastructure.State;
 
-public sealed class InMemoryExchangeStore : IExchangeStore
+public class InMemoryExchangeStore : IExchangeStore
 {
     public const string ExchangeTraderId = "exchange";
 
@@ -40,7 +40,6 @@ public sealed class InMemoryExchangeStore : IExchangeStore
                 _traders[trader.Id] = trader;
             }
 
-            // Initialize exchange sell orders for all shares at their initial currentPrice and amount.
             foreach (var share in _shares.Values.OrderBy(s => s.Id, StringComparer.OrdinalIgnoreCase))
             {
                 if (share.TotalAmount <= 0)
@@ -118,31 +117,37 @@ public sealed class InMemoryExchangeStore : IExchangeStore
         }
     }
 
-    public IReadOnlyList<Order> GetOrders(string? shareId = null, string? traderId = null)
+    public IReadOnlyList<Order> GetOrders(string? shareId = null, string? traderId = null, bool openOnly = false)
     {
         lock (_sync)
         {
             return _orders.Values
                 .Where(o => shareId is null || o.ShareId.Equals(shareId, StringComparison.OrdinalIgnoreCase))
                 .Where(o => traderId is null || o.TraderId.Equals(traderId, StringComparison.OrdinalIgnoreCase))
+                .Where(o => !openOnly || o.IsOpen)
                 .OrderByDescending(o => o.CreatedAt)
                 .Select(CloneOrder)
                 .ToList();
         }
     }
 
-    public IReadOnlyList<Trade> GetTrades(string? shareId = null, string? traderId = null)
+    public IReadOnlyList<Trade> GetTrades(string? shareId = null, string? traderId = null, int? limit = null)
     {
         lock (_sync)
         {
-            return _trades
+            IEnumerable<Trade> query = _trades
                 .Where(t => shareId is null || t.ShareId.Equals(shareId, StringComparison.OrdinalIgnoreCase))
                 .Where(t => traderId is null
                     || t.BuyerTraderId.Equals(traderId, StringComparison.OrdinalIgnoreCase)
                     || t.SellerTraderId.Equals(traderId, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(t => t.ExecutedAt)
-                .Select(CloneTrade)
-                .ToList();
+                .OrderByDescending(t => t.ExecutedAt);
+
+            if (limit.HasValue)
+            {
+                query = query.Take(Math.Max(0, limit.Value));
+            }
+
+            return query.Select(CloneTrade).ToList();
         }
     }
 
@@ -165,14 +170,16 @@ public sealed class InMemoryExchangeStore : IExchangeStore
                 throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be positive.");
             }
 
-            if (limitPrice < 0)
+            if (limitPrice <= 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(limitPrice), "Limit price cannot be negative.");
+                throw new ArgumentOutOfRangeException(nameof(limitPrice), "Limit price must be greater than zero.");
             }
+
+            EnsureNoOppositeOpenOrder(trader, share, side);
 
             if (side == OrderSide.Sell)
             {
-                EnsureSellerHasHoldings(traderId, shareId, quantity);
+                EnsureSellerHasHoldings(trader, share, quantity);
             }
             else
             {
@@ -189,17 +196,65 @@ public sealed class InMemoryExchangeStore : IExchangeStore
                 createdAt: DateTimeOffset.UtcNow);
 
             _orders[order.Id] = order;
-            MatchOrder(order, share);
-
             _logger.LogInformation(
-                "Order {OrderId} placed: {Side} {Quantity} {ShareName} @ {Price} by {TraderName}. Status: {Status}, Remaining: {Remaining}.",
+                "Order placed: {OrderId} {Side} {Quantity} {ShareName} @ {Price} by {TraderName} ({TraderId}).",
                 order.Id,
                 order.Side,
                 order.Quantity,
                 share.Name,
                 order.Price,
                 trader.Name,
+                trader.Id);
+
+            MatchOrder(order, share);
+
+            _logger.LogInformation(
+                "Order status after matching: {OrderId} status={Status}, remaining={RemainingQuantity}.",
+                order.Id,
                 order.Status,
+                order.RemainingQuantity);
+
+            return CloneOrder(order);
+        }
+    }
+
+    public Order CancelOrder(string orderId, string traderId, OrderSide side)
+    {
+        lock (_sync)
+        {
+            if (!_orders.TryGetValue(orderId, out var order))
+            {
+                throw new KeyNotFoundException($"Order '{orderId}' was not found.");
+            }
+
+            if (!order.TraderId.Equals(traderId, StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogWarning(
+                    "Cancellation rejected: trader {TraderId} attempted to cancel order {OrderId} owned by {OwnerTraderId}.",
+                    traderId,
+                    orderId,
+                    order.TraderId);
+                throw new InvalidOperationException("An order can only be cancelled by the trader who placed it.");
+            }
+
+            if (order.Side != side)
+            {
+                _logger.LogWarning(
+                    "Cancellation rejected: order {OrderId} side is {ActualSide}, but {RequestedSide} cancel was requested.",
+                    orderId,
+                    order.Side,
+                    side);
+                throw new InvalidOperationException($"Order '{orderId}' is a {order.Side} order, not a {side} order.");
+            }
+
+            order.Cancel();
+
+            _logger.LogInformation(
+                "Order cancelled: {OrderId} {Side} {ShareId} by trader {TraderId}. RemainingQuantity={RemainingQuantity}.",
+                order.Id,
+                order.Side,
+                order.ShareId,
+                traderId,
                 order.RemainingQuantity);
 
             return CloneOrder(order);
@@ -220,16 +275,40 @@ public sealed class InMemoryExchangeStore : IExchangeStore
                     continue;
                 }
 
+                var oldPrice = share.CurrentPrice;
                 share.UpdatePrice(rounded);
                 updated++;
-            }
 
-            if (updated > 0)
-            {
-                _logger.LogInformation("Updated prices for {UpdatedCount} shares.", updated);
+                _logger.LogInformation(
+                    "Price tick updated: {ShareName} ({ShareId}) {OldPrice} -> {NewPrice}.",
+                    share.Name,
+                    share.Id,
+                    oldPrice,
+                    rounded);
             }
 
             return updated;
+        }
+    }
+
+    private void EnsureNoOppositeOpenOrder(Trader trader, Share share, OrderSide side)
+    {
+        var oppositeSide = side == OrderSide.Buy ? OrderSide.Sell : OrderSide.Buy;
+        var hasOppositeOpenOrder = _orders.Values.Any(o =>
+            o.TraderId.Equals(trader.Id, StringComparison.OrdinalIgnoreCase) &&
+            o.ShareId.Equals(share.Id, StringComparison.OrdinalIgnoreCase) &&
+            o.Side == oppositeSide &&
+            o.IsOpen);
+
+        if (hasOppositeOpenOrder)
+        {
+            _logger.LogWarning(
+                "Order rejected: trader {TraderId} already has an active {OppositeSide} order on share {ShareId}.",
+                trader.Id,
+                oppositeSide,
+                share.Id);
+            throw new InvalidOperationException(
+                $"Trader '{trader.Name}' already has an active {oppositeSide.ToString().ToLowerInvariant()} order on '{share.Name}' and cannot place a {side.ToString().ToLowerInvariant()} order at the same time.");
         }
     }
 
@@ -250,8 +329,7 @@ public sealed class InMemoryExchangeStore : IExchangeStore
         var sellers = _orders.Values
             .Where(o => o.Side == OrderSide.Sell)
             .Where(o => o.ShareId.Equals(buyOrder.ShareId, StringComparison.OrdinalIgnoreCase))
-            .Where(o => o.Status is OrderStatus.Pending or OrderStatus.PartiallyFilled)
-            .Where(o => o.RemainingQuantity > 0)
+            .Where(o => o.IsOpen)
             .Where(o => o.Price <= buyOrder.Price)
             .Where(o => !o.TraderId.Equals(buyOrder.TraderId, StringComparison.OrdinalIgnoreCase))
             .OrderBy(o => o.Price)
@@ -266,14 +344,17 @@ public sealed class InMemoryExchangeStore : IExchangeStore
             }
 
             var tradeQuantity = Math.Min(buyOrder.RemainingQuantity, sellOrder.RemainingQuantity);
-            var tradePrice = sellOrder.Price; // execute at resting order price
+            var tradePrice = sellOrder.Price;
             var tradeValue = tradePrice * tradeQuantity;
 
             var buyer = _traders[buyOrder.TraderId];
-            // Ensure buyer can afford this fill at execution price (should hold due to reservation check, but be safe).
             if (buyer.Money < tradeValue)
             {
-                // Can't afford more fills at this point; stop matching.
+                _logger.LogWarning(
+                    "Matching stopped for buy order {OrderId}: buyer {TraderId} has insufficient funds for next fill ({TradeValue} required).",
+                    buyOrder.Id,
+                    buyer.Id,
+                    tradeValue);
                 break;
             }
 
@@ -286,8 +367,7 @@ public sealed class InMemoryExchangeStore : IExchangeStore
         var buyers = _orders.Values
             .Where(o => o.Side == OrderSide.Buy)
             .Where(o => o.ShareId.Equals(sellOrder.ShareId, StringComparison.OrdinalIgnoreCase))
-            .Where(o => o.Status is OrderStatus.Pending or OrderStatus.PartiallyFilled)
-            .Where(o => o.RemainingQuantity > 0)
+            .Where(o => o.IsOpen)
             .Where(o => o.Price >= sellOrder.Price)
             .Where(o => !o.TraderId.Equals(sellOrder.TraderId, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(o => o.Price)
@@ -302,18 +382,26 @@ public sealed class InMemoryExchangeStore : IExchangeStore
             }
 
             var tradeQuantity = Math.Min(sellOrder.RemainingQuantity, buyOrder.RemainingQuantity);
-            var tradePrice = buyOrder.Price; // execute at resting order price
+            var tradePrice = buyOrder.Price;
             var tradeValue = tradePrice * tradeQuantity;
 
             var buyer = _traders[buyOrder.TraderId];
             if (buyer.Money < tradeValue)
             {
+                _logger.LogWarning(
+                    "Skipping buyer {BuyerId} for sell order {OrderId}: insufficient funds for fill ({TradeValue} required).",
+                    buyer.Id,
+                    sellOrder.Id,
+                    tradeValue);
                 continue;
             }
 
-            // Seller must still have holdings (should be true due to reservation at placement).
-            if (!HasAvailableHoldings(sellOrder.TraderId, sellOrder.ShareId, tradeQuantity))
+            if (!IsExchange(sellOrder.TraderId) && !HasAvailableHoldings(sellOrder.TraderId, sellOrder.ShareId, tradeQuantity, sellOrder.Id))
             {
+                _logger.LogWarning(
+                    "Matching stopped for sell order {OrderId}: seller {TraderId} has insufficient available holdings.",
+                    sellOrder.Id,
+                    sellOrder.TraderId);
                 break;
             }
 
@@ -328,7 +416,6 @@ public sealed class InMemoryExchangeStore : IExchangeStore
 
         buyer.Debit(tradeValue);
 
-        // Credit seller only if it's a real trader (not the exchange).
         if (!IsExchange(sellOrder.TraderId) && _traders.TryGetValue(sellOrder.TraderId, out var seller))
         {
             seller.Credit(tradeValue);
@@ -352,56 +439,65 @@ public sealed class InMemoryExchangeStore : IExchangeStore
             executedAt: DateTimeOffset.UtcNow);
 
         _trades.Add(trade);
-
-        // Update share price to last trade price to reflect market activity.
         share.UpdatePrice(price);
 
         _logger.LogInformation(
-            "Trade {TradeId} executed: {Quantity} {ShareName} @ {Price} (buyer: {BuyerId}, seller: {SellerId}).",
+            "Trade executed: {TradeId} {Quantity} {ShareName} @ {Price} (buyOrder={BuyOrderId}, sellOrder={SellOrderId}, buyer={BuyerId}, seller={SellerId}).",
             trade.Id,
             quantity,
             share.Name,
             price,
+            buyOrder.Id,
+            sellOrder.Id,
             buyOrder.TraderId,
             sellOrder.TraderId);
     }
 
     private void EnsureBuyerHasFunds(Trader trader, decimal requiredAmount)
     {
-        // Available funds = cash minus amount reserved by other open buy orders.
         var reserved = _orders.Values
             .Where(o => o.TraderId.Equals(trader.Id, StringComparison.OrdinalIgnoreCase))
             .Where(o => o.Side == OrderSide.Buy)
-            .Where(o => o.Status is OrderStatus.Pending or OrderStatus.PartiallyFilled)
+            .Where(o => o.IsOpen)
             .Sum(o => o.Price * o.RemainingQuantity);
 
         var available = trader.Money - reserved;
         if (available < requiredAmount)
         {
+            _logger.LogWarning(
+                "Order rejected: trader {TraderId} has insufficient funds. Required={Required}, Available={Available}.",
+                trader.Id,
+                requiredAmount,
+                available);
             throw new InvalidOperationException(
                 $"Trader '{trader.Name}' does not have enough available funds. Required: {requiredAmount:0.##}, available: {available:0.##}.");
         }
     }
 
-    private void EnsureSellerHasHoldings(string traderId, string shareId, int quantity)
+    private void EnsureSellerHasHoldings(Trader trader, Share share, int quantity)
     {
-        if (!HasAvailableHoldings(traderId, shareId, quantity))
+        if (!HasAvailableHoldings(trader.Id, share.Id, quantity, excludingOrderId: null))
         {
+            _logger.LogWarning(
+                "Order rejected: trader {TraderId} has insufficient holdings for share {ShareId}. Requested={Quantity}.",
+                trader.Id,
+                share.Id,
+                quantity);
             throw new InvalidOperationException(
-                $"Trader '{traderId}' does not have enough available holdings of share '{shareId}' to sell {quantity}.");
+                $"Trader '{trader.Name}' does not have enough available holdings of '{share.Name}' to sell {quantity}.");
         }
     }
 
-    private bool HasAvailableHoldings(string traderId, string shareId, int quantity)
+    private bool HasAvailableHoldings(string traderId, string shareId, int quantity, string? excludingOrderId)
     {
-        var holding = GetHoldingInternal(traderId, shareId);
-        var owned = holding?.Quantity ?? 0;
+        var owned = GetHoldingInternal(traderId, shareId)?.Quantity ?? 0;
 
         var reserved = _orders.Values
             .Where(o => o.TraderId.Equals(traderId, StringComparison.OrdinalIgnoreCase))
             .Where(o => o.ShareId.Equals(shareId, StringComparison.OrdinalIgnoreCase))
             .Where(o => o.Side == OrderSide.Sell)
-            .Where(o => o.Status is OrderStatus.Pending or OrderStatus.PartiallyFilled)
+            .Where(o => o.IsOpen)
+            .Where(o => excludingOrderId is null || !o.Id.Equals(excludingOrderId, StringComparison.OrdinalIgnoreCase))
             .Sum(o => o.RemainingQuantity);
 
         return owned - reserved >= quantity;
@@ -457,7 +553,6 @@ public sealed class InMemoryExchangeStore : IExchangeStore
     private static Order CloneOrder(Order order)
     {
         var clone = new Order(order.Id, order.TraderId, order.ShareId, order.Side, order.Quantity, order.Price, order.CreatedAt);
-        // Replay fills to reflect status/remaining quantity.
         var filled = order.Quantity - order.RemainingQuantity;
         if (filled > 0)
         {

@@ -80,9 +80,11 @@ public class Order
         Status = RemainingQuantity == 0 ? OrderStatus.Filled : OrderStatus.PartiallyFilled;
     }
 
+    public bool IsOpen => Status is OrderStatus.Pending or OrderStatus.PartiallyFilled;
+
     public void Cancel()
     {
-        if (Status is OrderStatus.Filled or OrderStatus.Cancelled)
+        if (!IsOpen)
         {
             throw new InvalidOperationException("Only open orders can be cancelled.");
         }

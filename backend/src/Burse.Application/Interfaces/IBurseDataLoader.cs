@@ -7,6 +7,6 @@ public interface IBurseDataLoader
     BurseSeedData Load();
 }
 
-public sealed record BurseSeedData(
+public record BurseSeedData(
     IReadOnlyList<Share> Shares,
     IReadOnlyList<Trader> Traders);

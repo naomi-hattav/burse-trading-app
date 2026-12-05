@@ -1,6 +1,6 @@
 namespace Burse.Application.DTOs;
 
-public sealed record HoldingDto(
+public record HoldingDto(
     string TraderId,
     string ShareId,
     string ShareName,

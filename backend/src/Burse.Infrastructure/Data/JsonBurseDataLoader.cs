@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace Burse.Infrastructure.Data;
 
-public sealed class JsonBurseDataLoader : IBurseDataLoader
+public class JsonBurseDataLoader : IBurseDataLoader
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

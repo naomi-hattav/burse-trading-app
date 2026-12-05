@@ -1,6 +1,6 @@
 namespace Burse.Infrastructure.Data;
 
-public sealed class BurseDataOptions
+public class BurseDataOptions
 {
     public const string SectionName = "BurseData";
 

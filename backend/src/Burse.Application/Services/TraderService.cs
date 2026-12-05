@@ -4,7 +4,7 @@ using Burse.Domain.Entities;
 
 namespace Burse.Application.Services;
 
-public sealed class TraderService : ITraderService
+public class TraderService : ITraderService
 {
     private readonly IExchangeStore _store;
 
@@ -13,48 +13,47 @@ public sealed class TraderService : ITraderService
         _store = store;
     }
 
-    public IReadOnlyList<TraderDto> GetTraders()
+    public IReadOnlyList<TraderSummaryDto> GetTraderSummaries()
     {
         return _store.GetTraders()
-            .Select(MapTrader)
+            .Select(t => new TraderSummaryDto(t.Id, t.Name))
             .ToList();
     }
 
-    public TraderDto? GetTrader(string traderId)
-    {
-        var trader = _store.GetTrader(traderId);
-        return trader is null ? null : MapTrader(trader);
-    }
-
-    public IReadOnlyList<HoldingDto> GetHoldings(string traderId)
+    public TraderDetailsDto? GetTraderDetails(string traderId)
     {
         var trader = _store.GetTrader(traderId);
         if (trader is null)
         {
-            throw new KeyNotFoundException($"Trader '{traderId}' was not found.");
+            return null;
         }
 
-        var sharesById = _store.GetShares().ToDictionary(share => share.Id);
-        return _store.GetHoldings(traderId)
-            .Select(holding => MapHolding(holding, sharesById))
+        var sharesById = _store.GetShares().ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
+        var holdings = _store.GetHoldings(traderId)
+            .Select(h => MapHolding(h, sharesById))
             .ToList();
-    }
 
-    public IReadOnlyList<OrderDto> GetOrders(string traderId)
-    {
-        var trader = _store.GetTrader(traderId);
-        if (trader is null)
-        {
-            throw new KeyNotFoundException($"Trader '{traderId}' was not found.");
-        }
-
-        return _store.GetOrders(traderId: traderId)
+        var openOrders = _store.GetOrders(traderId: traderId, openOnly: true)
             .Select(MarketService.MapOrder)
             .ToList();
+
+        return new TraderDetailsDto(
+            trader.Id,
+            trader.Name,
+            trader.Money,
+            holdings,
+            openOrders);
     }
 
-    internal static TraderDto MapTrader(Trader trader) =>
-        new(trader.Id, trader.Name, trader.Money);
+    public IReadOnlyList<TradeDto> GetRecentTrades(string traderId, int count = 8)
+    {
+        _ = _store.GetTrader(traderId)
+            ?? throw new KeyNotFoundException($"Trader '{traderId}' was not found.");
+
+        return _store.GetTrades(traderId: traderId, limit: count)
+            .Select(MarketService.MapTrade)
+            .ToList();
+    }
 
     private static HoldingDto MapHolding(Holding holding, IReadOnlyDictionary<string, Share> sharesById)
     {

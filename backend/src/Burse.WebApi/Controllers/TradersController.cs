@@ -6,7 +6,7 @@ namespace Burse.WebApi.Controllers;
 
 [ApiController]
 [Route("api/traders")]
-public sealed class TradersController : ControllerBase
+public class TradersController : ControllerBase
 {
     private readonly ITraderService _traderService;
 
@@ -15,19 +15,25 @@ public sealed class TradersController : ControllerBase
         _traderService = traderService;
     }
 
+    /// <summary>
+    /// Gets all traders (id and name).
+    /// </summary>
     [HttpGet]
-    [ProducesResponseType(typeof(IReadOnlyList<TraderDto>), StatusCodes.Status200OK)]
-    public ActionResult<IReadOnlyList<TraderDto>> GetTraders()
+    [ProducesResponseType(typeof(IReadOnlyList<TraderSummaryDto>), StatusCodes.Status200OK)]
+    public ActionResult<IReadOnlyList<TraderSummaryDto>> GetTraders()
     {
-        return Ok(_traderService.GetTraders());
+        return Ok(_traderService.GetTraderSummaries());
     }
 
+    /// <summary>
+    /// Gets a trader by id including open orders, holdings, and current cash.
+    /// </summary>
     [HttpGet("{traderId}")]
-    [ProducesResponseType(typeof(TraderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(TraderDetailsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<TraderDto> GetTrader(string traderId)
+    public ActionResult<TraderDetailsDto> GetTraderById(string traderId)
     {
-        var trader = _traderService.GetTrader(traderId);
+        var trader = _traderService.GetTraderDetails(traderId);
         if (trader is null)
         {
             return NotFound(new { message = $"Trader '{traderId}' was not found." });
@@ -36,19 +42,14 @@ public sealed class TradersController : ControllerBase
         return Ok(trader);
     }
 
-    [HttpGet("{traderId}/holdings")]
-    [ProducesResponseType(typeof(IReadOnlyList<HoldingDto>), StatusCodes.Status200OK)]
+    /// <summary>
+    /// Gets the last 8 trades executed by a trader.
+    /// </summary>
+    [HttpGet("{traderId}/trades")]
+    [ProducesResponseType(typeof(IReadOnlyList<TradeDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<IReadOnlyList<HoldingDto>> GetHoldings(string traderId)
+    public ActionResult<IReadOnlyList<TradeDto>> GetTraderTrades(string traderId)
     {
-        return Ok(_traderService.GetHoldings(traderId));
-    }
-
-    [HttpGet("{traderId}/orders")]
-    [ProducesResponseType(typeof(IReadOnlyList<OrderDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<IReadOnlyList<OrderDto>> GetOrders(string traderId)
-    {
-        return Ok(_traderService.GetOrders(traderId));
+        return Ok(_traderService.GetRecentTrades(traderId, 8));
     }
 }

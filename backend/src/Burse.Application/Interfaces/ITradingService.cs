@@ -4,5 +4,8 @@ namespace Burse.Application.Interfaces;
 
 public interface ITradingService
 {
-    OrderDto PlaceOrder(PlaceOrderRequest request);
+    OrderDto PlaceBuyOrder(PlaceShareOrderRequest request);
+    OrderDto PlaceSellOrder(PlaceShareOrderRequest request);
+    OrderDto CancelBuyOrder(string orderId, string traderId);
+    OrderDto CancelSellOrder(string orderId, string traderId);
 }

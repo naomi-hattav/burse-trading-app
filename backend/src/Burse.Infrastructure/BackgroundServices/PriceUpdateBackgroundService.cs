@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace Burse.Infrastructure.BackgroundServices;
 
-public sealed class PriceUpdateBackgroundService : BackgroundService
+public class PriceUpdateBackgroundService : BackgroundService
 {
     private static readonly string[] MarketEvents =
     [
@@ -74,14 +74,12 @@ public sealed class PriceUpdateBackgroundService : BackgroundService
 
     private void ApplyMarketEventUpdate(PriceUpdateOptions options)
     {
-        // Simulate an external market event and derive a sentiment from it.
         var marketEvent = MarketEvents[_random.Next(MarketEvents.Length)];
         var sentiment = GetSentiment(marketEvent);
         var maxChangePercent = Math.Clamp(options.MaxChangePercent, 0.001m, 0.50m);
 
         var updated = _store.UpdateSharePrices(share =>
         {
-            // Each share reacts to the same event with its own random magnitude.
             var magnitude = (decimal)_random.NextDouble() * maxChangePercent;
             var direction = sentiment switch
             {
@@ -90,12 +88,9 @@ public sealed class PriceUpdateBackgroundService : BackgroundService
                 _ => _random.Next(0, 2) == 0 ? -1m : 1m
             };
 
-            // A small per-share noise keeps prices from moving in lockstep.
             var noise = ((decimal)_random.NextDouble() - 0.5m) * (maxChangePercent / 2m);
             var deltaPercent = (direction * magnitude) + noise;
             var nextPrice = share.CurrentPrice * (1m + deltaPercent);
-
-            // Keep prices within a sensible range.
             return Math.Max(0.01m, nextPrice);
         });
 
