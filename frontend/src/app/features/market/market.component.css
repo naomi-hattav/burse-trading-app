@@ -52,7 +52,9 @@ h3 { margin: 0; font-size: 16px; }
 .form-card .primary-btn { margin-top: 12px; width: 100%; }
 
 .detail-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
-.subcard-header { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 14px 16px 0; margin-bottom: 6px; }
+.subcard-header { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 14px 16px 0; margin-bottom: 6px; flex-wrap: wrap; }
+.chart-card { margin-bottom: 16px; }
+.chart-pad { padding: 8px 16px 16px; }
 .pill { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
 .pill.buy { background: #e8f7ee; color: #1f7a45; }
 .pill.sell { background: #fdebec; color: #c0353a; }

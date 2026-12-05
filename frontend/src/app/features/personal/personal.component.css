@@ -15,6 +15,9 @@ h2 { margin:0; padding:16px 16px 0; font-size:18px; }
 .sub { display:block; margin-top:8px; font-size:12px; color:#6a7a8d; line-height:1.4; }
 .card { background:#fff; border:1px solid #e5e9f0; border-radius:14px; overflow:hidden; }
 .section { margin-bottom:16px; }
+.section-header { padding: 0 0 4px; }
+.pad-h { padding: 0 16px; margin: 4px 0 0; }
+.chart-pad { padding: 8px 16px 16px; }
 .table-wrap { overflow-x:auto; }
 .table { width:100%; border-collapse:collapse; }
 .table th,.table td { padding:12px 16px; text-align:left; border-bottom:1px solid #edf1f5; font-size:14px; white-space: nowrap; }

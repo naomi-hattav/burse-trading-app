@@ -38,6 +38,22 @@
       </div>
     </div>
 
+    <div class="section card chart-card">
+      <div class="section-header">
+        <div>
+          <h2>Portfolio Value Progression</h2>
+          <p class="muted small pad-h">Local snapshots captured as this view refreshes (portfolio value over time).</p>
+        </div>
+      </div>
+      <div class="chart-pad">
+        <app-line-chart
+          [points]="portfolioChartPoints"
+          title="Portfolio value"
+          color="#0f9d7a">
+        </app-line-chart>
+      </div>
+    </div>
+
     <div class="section card">
       <h2>Holdings</h2>
       <div class="table-wrap">

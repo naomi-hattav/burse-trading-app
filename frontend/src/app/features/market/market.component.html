@@ -75,6 +75,20 @@
         <span *ngIf="hasActiveSellOnSelected" class="warn-inline"> You currently have an active SELL on this share.</span>
       </div>
 
+      <div class="card subcard chart-card">
+        <div class="subcard-header">
+          <h3>Price / Trade History</h3>
+          <span class="muted small">Recent executed trades (execution price, chronological)</span>
+        </div>
+        <div class="chart-pad">
+          <app-line-chart
+            [points]="sharePriceChartPoints"
+            [title]="d.share.name + ' execution price'"
+            color="#1f6feb">
+          </app-line-chart>
+        </div>
+      </div>
+
       <div class="trade-forms">
         <div class="form-card">
           <h3>Place Buy Order</h3>

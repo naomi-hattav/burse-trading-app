@@ -6,6 +6,7 @@ import { ApiService } from '../../core/services/api.service';
 import { TraderSessionService } from '../../core/services/trader-session.service';
 import { Order, Share, ShareDetails, TraderDetails } from '../../core/models';
 import { ApiError } from '../../core/interceptors/error.interceptor';
+import { LineChartComponent, LineChartPoint } from '../../shared/components/line-chart/line-chart.component';
 
 type NoticeType = 'success' | 'error';
 
@@ -17,7 +18,7 @@ interface Notice {
 @Component({
   selector: 'app-market',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LineChartComponent],
   templateUrl: './market.component.html',
   styleUrls: ['./market.component.css']
 })
@@ -325,6 +326,24 @@ export class MarketComponent implements OnInit, OnDestroy {
     if (this.selectedShareId === shareId) {
       this.loadShareDetails(shareId, false);
     }
+  }
+
+  get sharePriceChartPoints(): LineChartPoint[] {
+    const details = this.selectedShare;
+    if (!details) return [];
+    const trades = [...details.recentTrades].sort(
+      (a, b) => new Date(a.executedAt).getTime() - new Date(b.executedAt).getTime()
+    );
+    return trades.map((t, index) => ({
+      label: this.shortTime(t.executedAt, index + 1),
+      value: t.price
+    }));
+  }
+
+  private shortTime(value: string, seq: number): string {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return `#${seq}`;
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
   formatNum(value: number): string {
