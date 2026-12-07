@@ -5,6 +5,7 @@ h2 { margin:0; padding:16px 16px 0; font-size:18px; }
 .small { font-size: 13px; }
 .pad { padding:16px; }
 .banner { padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; border: 1px solid transparent; }
+.banner.success { background: #ecf8f0; color: #1f6a41; border-color: #cfead8; }
 .banner.error { background: #fdebec; color: #b33a3f; border-color: #f2cfd1; }
 .stats { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:16px; }
 .stat-card { background:#fff; border:1px solid #e5e9f0; border-radius:14px; padding:18px; }
@@ -24,6 +25,9 @@ h2 { margin:0; padding:16px 16px 0; font-size:18px; }
 .table th { font-size:13px; color:#5f6f82; font-weight:600; }
 .table tr:last-child td { border-bottom:0; }
 .secondary-btn { padding:10px 14px; border-radius:8px; border:1px solid #d5deea; background:#fff; cursor:pointer; }
+.danger-btn { padding: 7px 10px; border-radius: 7px; border: 1px solid #efcaca; background: #fff6f6; color: #b33a3f; cursor: pointer; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.danger-btn:disabled { opacity: 0.6; cursor: default; }
+.action-cell { white-space: nowrap; text-align: right; }
 .pill { display:inline-block; padding:4px 8px; border-radius:999px; font-size:12px; font-weight:600; }
 .pill.buy { background:#e8f7ee; color:#1f7a45; }
 .pill.sell { background:#fdebec; color:#c0353a; }

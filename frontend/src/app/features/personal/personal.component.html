@@ -9,6 +9,9 @@
   </div>
 
   <div class="banner error" *ngIf="error">{{ error }}</div>
+  <div class="banner" *ngIf="notice" [class.success]="notice.type === 'success'" [class.error]="notice.type === 'error'">
+    {{ notice.text }}
+  </div>
   <p class="muted" *ngIf="loading && !details">Loading...</p>
 
   <ng-container *ngIf="details">
@@ -76,7 +79,7 @@
       <h2>Open Orders</h2>
       <div class="table-wrap">
         <table class="table" *ngIf="details.openOrders.length; else noOrders">
-          <thead><tr><th>ID</th><th>Side</th><th>Share</th><th>Qty</th><th>Remaining</th><th>Price</th><th>Status</th><th>Created</th></tr></thead>
+          <thead><tr><th>ID</th><th>Side</th><th>Share</th><th>Qty</th><th>Remaining</th><th>Price</th><th>Status</th><th>Created</th><th></th></tr></thead>
           <tbody>
             <tr *ngFor="let o of details.openOrders">
               <td>{{ o.id }}</td>
@@ -87,6 +90,14 @@
               <td>{{ o.price | number:'1.2-2' }}</td>
               <td>{{ o.status }}</td>
               <td>{{ o.createdAt | date:'short' }}</td>
+              <td class="action-cell">
+                <button class="danger-btn"
+                        *ngIf="canCancel(o)"
+                        (click)="cancelOrder(o)"
+                        [disabled]="cancellingOrderId === o.id">
+                  {{ cancellingOrderId === o.id ? 'Cancelling...' : 'Cancel (ביטול)' }}
+                </button>
+              </td>
             </tr>
           </tbody>
         </table>

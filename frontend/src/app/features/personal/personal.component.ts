@@ -3,13 +3,18 @@ import { CommonModule } from '@angular/common';
 import { Subscription, interval } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { TraderSessionService } from '../../core/services/trader-session.service';
-import { Trade, TraderDetails } from '../../core/models';
+import { Order, Trade, TraderDetails } from '../../core/models';
 import { ApiError } from '../../core/interceptors/error.interceptor';
 import { LineChartComponent, LineChartPoint } from '../../shared/components/line-chart/line-chart.component';
 
 interface PortfolioSnapshot {
   t: string;
   v: number;
+}
+
+interface Notice {
+  type: 'success' | 'error';
+  text: string;
 }
 
 // Initial starting cash from backend/data/BurseJson.json (fallback when no local baseline was captured).
@@ -48,7 +53,8 @@ export class PersonalComponent implements OnInit, OnDestroy {
   trades: Trade[] = [];
   loading = false;
   error: string | null = null;
-  notice: string | null = null;
+  notice: Notice | null = null;
+  cancellingOrderId: string | null = null;
 
   private refreshSub?: Subscription;
 
@@ -101,6 +107,35 @@ export class PersonalComponent implements OnInit, OnDestroy {
       error: (err: ApiError) => {
         this.error = err?.message ?? 'Failed to load trades.';
         this.loading = false;
+      }
+    });
+  }
+
+  canCancel(order: Order): boolean {
+    const traderId = this.session.traderId;
+    return !!traderId && order.traderId === traderId && (order.status === 'Pending' || order.status === 'PartiallyFilled');
+  }
+
+  cancelOrder(order: Order): void {
+    const traderId = this.session.traderId;
+    if (!traderId || !this.canCancel(order)) return;
+
+    this.cancellingOrderId = order.id;
+    this.notice = null;
+
+    const request$ = order.side === 'Buy'
+      ? this.api.cancelBuyOrder(order.id, traderId)
+      : this.api.cancelSellOrder(order.id, traderId);
+
+    request$.subscribe({
+      next: (cancelled) => {
+        this.cancellingOrderId = null;
+        this.notice = { type: 'success', text: `${cancelled.side} order #${cancelled.id} cancelled.` };
+        this.load(false);
+      },
+      error: (err: ApiError) => {
+        this.cancellingOrderId = null;
+        this.notice = { type: 'error', text: err?.message ?? 'Failed to cancel order.' };
       }
     });
   }
