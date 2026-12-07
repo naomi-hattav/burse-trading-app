@@ -17,7 +17,7 @@ dotnet restore Burse.sln
 dotnet run --project src/Burse.WebApi
 ```
 
-- Swagger UI (Development): `http://localhost:5155/swagger` (or `https://localhost:7181/swagger` per `launchSettings.json`).
+- Swagger UI (Development): `http://localhost:5155/swagger`.
 
 Run tests:
 

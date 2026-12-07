@@ -113,6 +113,32 @@ public class OrderRulesTests
     }
 
     [Fact]
+    public void CancelOrder_WrongTrader_Throws()
+    {
+        var store = TestData.CreateStore(TestData.SmallSeed());
+        var order = store.PlaceOrder("t1", "1", OrderSide.Buy, 1, 50m);
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            store.CancelOrder(order.Id, "t2", OrderSide.Buy));
+
+        Assert.Contains("only be cancelled by the trader who placed it", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void CancelOrder_AlreadyFilledOrder_Throws()
+    {
+        var store = TestData.CreateStore(TestData.SmallSeed());
+        // Matches exchange sell immediately and becomes Filled.
+        var order = store.PlaceOrder("t1", "1", OrderSide.Buy, 1, 100m);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            store.CancelOrder(order.Id, "t1", OrderSide.Buy));
+
+        Assert.Contains("Only open orders can be cancelled", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void TraderCannotHaveActiveBuyAndSellOnSameShare()
     {
         var store = TestData.CreateStore(TestData.SmallSeed());
